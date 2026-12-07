@@ -306,3 +306,17 @@ pre.qcode { margin: 0.4em 0 0; padding: 0.45em 0.6em; background: #0b0718; borde
 .qx .qcode { font-size: .9em; }
 
 #buildtag { position: fixed; left: 8px; bottom: 6px; z-index: 30; font-size: 11px; color: rgba(255,255,255,.45); pointer-events: none; }
+
+/* Badge Case */
+.bcase-wrap { max-height: 58vh; overflow-y: auto; padding-right: 4px; }
+.bcase { display: grid; gap: 6px; }
+.bcase-row { display: grid; grid-template-columns: 2.2em 1fr; gap: 10px; align-items: start; padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,.04); opacity: .8; }
+.bcase-row.on { opacity: 1; background: rgba(255,210,63,.08); border-left: 3px solid #ffd23f; }
+.bcase-row:focus { outline: 2px solid #4cf0ff; }
+.mini-badge.big { width: 1.6em; height: 1.6em; margin: .4em; display: flex; align-items: center; justify-content: center; }
+.mini-badge.big i { transform: rotate(-45deg); font-style: normal; font-size: .8em; color: #fff; text-shadow: 1px 1px 0 #000; }
+.bcase-info ul { margin: 3px 0 0 1em; padding: 0; font-size: .9em; }
+.bok { color: #7dffa0; }
+.bmiles { margin: 0 0 .6em 1em; padding: 0; font-size: .92em; } .bmiles li { margin: 2px 0; }
+
+.abil-ico { font-size: 1.5em; text-align: center; margin-top: .2em; }

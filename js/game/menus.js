@@ -11,6 +11,7 @@ import { esc, clamp, R, sleep, uid } from '../core/rng.js';
 import { TYPES, beats, weakTo, typeCycleText } from '../content/types.js';
 import { questList, objective } from './events.js';
 import { monRow, evolveScene } from './battle.js';
+import { SKY_PLACES } from './sky.js';
 import { checkEvolve, evolve, FIELD_SKILLS, tmMove, BOX_COUNT, BOX_SIZE } from './state.js';
 import { BIOMES } from '../core/sprites.js';
 import { biomeOf, worldSeed, getMap, routeLayout, LAIR_ROUTE, zoneInfo, LINKS, seaZone, linksFor } from './maps.js';
@@ -28,7 +29,7 @@ export async function mainMenu(pi = 0) {
   for (;;) {
     const online = G.net?.online;
     let items = [
-      ['team', '◈ Team'], ['map', '🗺 Map'], ...(S().skills?.teleport ? [['tele', '✨ Teleport']] : []), ...(S().flags?.longboard ? [['board', `🛹 Longboard: ${S().flags.boardOn ? 'ON' : 'OFF'}`]] : []), ['dex', '◉ Dex'], ['bag', '🎒 Bag'], ['codex', '📘 Codex & Drills'], ['quests', '★ Quests'], ['time', `⏳ Chrono Log${dueEchoes(S()).length ? ` <i class="badge">${dueEchoes(S()).length}</i>` : ''}`], ['mastery', '▲ Mastery'],
+      ['team', '◈ Team'], ['map', '🗺 Map'], ...(S().skills?.teleport ? [['tele', '✨ Teleport']] : []), ...(S().skills?.fly ? [['soar', '🕊 Soar']] : []), ...(S().flags?.longboard ? [['board', `🛹 Longboard: ${S().flags.boardOn ? 'ON' : 'OFF'}`]] : []), ['dex', '◉ Dex'], ['bag', '🎒 Bag'], ['codex', '📘 Codex & Drills'], ['quests', '★ Quests'], ['badges', `🏅 Badges ${badgeCount(S())}/8`], ['time', `⏳ Chrono Log${dueEchoes(S()).length ? ` <i class="badge">${dueEchoes(S()).length}</i>` : ''}`], ['mastery', '▲ Mastery'],
       ['friends', `👥 Friends & Co-op${online ? ' <i class="dot on"></i>' : ''}`], ['look', '👕 Wardrobe'], ['players', '🎮 Local Players'], ['save', '💾 Save'], ['settings', '⚙ Settings'], ['help', '? Help & Legal'], ['title', '⏏ Title Screen'],
     ];
     if (!CONFIG.ONLINE) items = CONFIG.CLOUD_SAVES ? items.map((it) => (it[0] === 'friends' ? ['friends', G.net?.authed ? '☁ Account & Cloud' : '☁ Log in / Cloud Save'] : it)) : items.filter(([k]) => k !== 'friends');
@@ -36,8 +37,11 @@ export async function mainMenu(pi = 0) {
     if (c < 0) break; G.menuIdx = c; const k = items[c][0];
     if (k === 'map') { const dest = await regionMap(); if (dest) { ui.closeAll(); G.busy--; await G.events.fly(dest); return; } }
     if (k === 'board') { S().flags.boardOn = !S().flags.boardOn; ui.toast(S().flags.boardOn ? '🛹 Riding the longboard — zoom!' : 'You picked up your longboard.'); continue; }
+    if (k === 'soar') { const b = badgeCount(S()); const opts = SKY_PLACES.map((q) => ({ html: `${q.icon} ${esc(q.name)} <small class="dim">${b >= q.need ? esc(q.blurb) : `🔒 needs ${q.need} badges`}</small>`, disabled: b < q.need })); opts.push({ html: '🗺 A city you\'ve visited (open the Map)' });
+      const i = await ui.choose('Soar where? Sky places can only be reached by Soar.', opts); if (i === SKY_PLACES.length) { const dest = await regionMap(); if (dest) { ui.closeAll(); G.busy--; await G.events.fly(dest); return; } } else if (i >= 0) { ui.closeAll(); G.busy--; await G.events.fly(SKY_PLACES[i].id); return; } }
     if (k === 'tele') { const sp = G.events.teleportSpots(); const i = await ui.choose('Teleport where?', sp.map((q) => ({ html: `${q.icon} ${esc(q.name)}` }))); if (i >= 0) { ui.closeAll(); G.busy--; await G.events.teleport(sp[i].id); return; } continue; }
     if (k === 'time') { const go = await chronoLog(); if (go === 'echo') { ui.closeAll(); G.busy--; await echoBattle(); return; } }
+    if (k === 'badges') await badgeCase();
     if (k === 'team') await team(pi); if (k === 'dex') await dex(); if (k === 'bag') await bag(pi); if (k === 'codex') await codex(); if (k === 'quests') await quests(); if (k === 'mastery') await mastery();
     if (k === 'friends') await G.netui.friends(); if (k === 'look') { const pi = G.save.players.length > 1 ? await ui.choose('Whose look?', G.save.players.map((p, i) => `P${i + 1} ${esc(p.name)}`)) : 0; if (pi >= 0) await G.wardrobe(pi); } if (k === 'players') await players(); if (k === 'settings') await settings(); if (k === 'help') await help();
     if (k === 'save') { G.autosave(true); ui.toast('Game saved' + (CONFIG.ONLINE && G.net?.authed ? ' · synced to cloud' : '')); }
@@ -347,7 +351,7 @@ export async function mastery() {
 export async function players() {
   await ui.panel({ title: 'Local Players (same screen)', wide: true, render: () => `<div class="plist">${S().players.map((p, k) => `<div class="prow"><span class="sw" style="background:${p.color}"></span><b>P${k + 1} ${esc(p.name)}</b><span class="dim">${p.party.length} in team · ${p.box.length} in box</span>${k > 0 ? `<button data-nav data-act="rm" data-arg="${k}">Remove</button>` : ''}</div>`).join('')}</div>
     ${S().players.length < 4 ? '<button data-nav data-act="add">+ Add a local player</button>' : ''}
-    <div class="ctrl"><h4>Controls</h4><p><b>1 player:</b> Arrows/WASD move · Z/Space/Enter = A · X/Esc = B · Shift/C = Run (double-tap to lock running on/off; on touch, double-tap RUN) · Tab/M = Menu</p><p><b>Field skills:</b> leaders teach <i>Slice</i> (cut saplings, 1st badge), <i>Smash</i> (break cracked boulders, 3rd), <i>Teleport</i> (Menu → ✨ Teleport back to any town or area you've found, from anywhere — 4th), <i>Soar</i> (fly from the 🗺 Map, 5th) and <i>Swim</i> (face water and press A to ride your Hakma to islands, 6th). Face the obstacle and press A. <b>Loop trails</b> on the sides of towns join cities two apart, but saplings, boulders and rivers block them until you have the right skill — check the 🗺 Map for which ones. Swim out from Mirror Lake to find the islands of the <i>Azure Sea</i>. Leaders also hand out reusable 💿 Technique Discs.</p><p><b>Conditions:</b> ${TYPES.flux.name} attacks can <i>burn</i> (weaker attacks + chip damage), ${TYPES.cipher.name} attacks can <i>poison</i>, and ${TYPES.data.name} attacks can make a Hakma <i>sick</i> (may skip turns). Any healing item or a Mend Station cures them. Insight Shards are very rare (one per badge) and only work outside battle.</p><p><b>Partner:</b> your chosen Hakma walks behind you — talk to it for tips. Pick a partner in Team → 🐾 Walk with me.</p><p><b>Learn more:</b> after any question, or by tapping a Codex term, see extra examples, worked questions and (if enabled) outside resources.</p><p><b>2+ players:</b> P1 WASD + F (A) / G (B) / Tab (menu) · P2 Arrows + . (A) / , (B) / / (menu) · P3 &amp; P4 use gamepads (each new pad joins the next slot). Touch controls drive P1.</p><p>Everyone shares one screen and travels together. In battle, every player's lead Hakma fights side by side and each player answers their own questions.</p></div>`,
+    <div class="ctrl"><h4>Controls</h4><p><b>1 player:</b> Arrows/WASD move · Z/Space/Enter = A · X/Esc = B · Shift/C = Run (double-tap to lock running on/off; on touch, double-tap RUN) · Tab/M = Menu</p><p><b>Field skills:</b> leaders teach <i>Slice</i> (cut saplings, 1st badge), <i>Smash</i> (break cracked boulders, 3rd), <i>Teleport</i> (Menu → ✨ Teleport back to any town or area you've found, from anywhere — 4th), <i>Soar</i> (Menu → 🕊 Soar: fly to sky places nothing else can reach — Skyreach Peak, Cloud Isles and Stormcrest Aerie — 5th) and <i>Swim</i> (face water and press A to ride your Hakma to islands, 6th). Face the obstacle and press A. <b>Loop trails</b> on the sides of towns join cities two apart, but saplings, boulders and rivers block them until you have the right skill — check the 🗺 Map for which ones. Swim out from Mirror Lake to find the islands of the <i>Azure Sea</i>. Leaders also hand out reusable 💿 Technique Discs.</p><p><b>Conditions:</b> ${TYPES.flux.name} attacks can <i>burn</i> (weaker attacks + chip damage), ${TYPES.cipher.name} attacks can <i>poison</i>, and ${TYPES.data.name} attacks can make a Hakma <i>sick</i> (may skip turns). Any healing item or a Mend Station cures them. Insight Shards are very rare (one per badge) and only work outside battle.</p><p><b>Partner:</b> your chosen Hakma walks behind you — talk to it for tips. Pick a partner in Team → 🐾 Walk with me.</p><p><b>Learn more:</b> after any question, or by tapping a Codex term, see extra examples, worked questions and (if enabled) outside resources.</p><p><b>2+ players:</b> P1 WASD + F (A) / G (B) / Tab (menu) · P2 Arrows + . (A) / , (B) / / (menu) · P3 &amp; P4 use gamepads (each new pad joins the next slot). Touch controls drive P1.</p><p>Everyone shares one screen and travels together. In battle, every player's lead Hakma fights side by side and each player answers their own questions.</p></div>`,
     actions: { add: async () => { await addLocal(); }, rm: async (k) => { if (await ui.confirm(`Remove P${+k + 1} ${S().players[+k].name}? Their Hakma will be lost.`)) { S().players.splice(+k, 1); S().players.forEach((p, i) => { p.color = ['#e04848', '#3a7ae0', '#30b060', '#e0a020'][i]; }); input.setPlayers(S().players.length); G.world.load(S().map, S().pos); } } } });
 }
 async function addLocal() {
@@ -427,6 +431,46 @@ export async function shop() {
 }
 
 // ------------------------------------------------------------ ceremonies
+// Badge Case: every badge, when you earned it, and exactly what it gives you.
+export async function badgeCase() {
+  const s = S(), w = W(); const have = badgeCount(s); const at = s.badgeAt || {};
+  const when = (t) => (t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null);
+  const gives = (i) => { const c = w.cities[i]; const out = ['💎 Insight Shard (raises a Hakma one level)'];
+    const sk = Object.values(FIELD_SKILLS).find((v) => v.badge === i); if (sk) out.push(`🛠 <b>${esc(sk.name)}</b> ability — ${esc(sk.desc)} <span class="dim">(how to use it ↓)</span>`);
+    const tm = ITEMS['tm_' + c.type]; if (tm) out.push(`💿 Technique Disc: <b>${esc(tm.move)}</b> (${TYPES[c.type].name})`);
+    out.push(w.cities[i + 1] ? `🛣 Opens the road to <b>${esc(w.cities[i + 1].name)}</b>` : '⛰ Opens the way to the <b>Mastery Summit</b>');
+    return out; };
+  // milestones unlocked by how many badges you hold
+  const miles = {}; const add = (n, txt) => { (miles[n] = miles[n] || []).push(txt); };
+  for (const [id, it] of Object.entries(ITEMS)) if (it.badge && it.price > 0 && !id.startsWith('tm_')) add(it.badge, `🛒 ${it.name} in shops`);
+  if (Object.entries(ITEMS).some(([id, it]) => id.startsWith('tm_') && it.badge)) add(Object.values(ITEMS).find((it) => it.kind === 'tm' && it.badge).badge, '🛒 Technique Discs for sale');
+  add(4, '🌀 Chrono Gate opens — trips to the past and future'); add(6, '🛹 Free Longboard at the Skate Shop'); add(8, '⛰ Mastery Summit — face the Elite');
+  const rows = w.cities.map((c, i) => { const got = !!s.badges[i]; const col = TYPES[c.type].color;
+    return `<div class="bcase-row ${got ? 'on' : ''}" data-nav tabindex="0"><span class="mini-badge big ${got ? 'on' : ''}" style="--c:${col}"><i>${got ? TYPES[c.type].icon : '?'}</i></span>
+      <div class="bcase-info"><b>${i + 1}. ${esc(c.badge)}</b> <span class="dim">· ${esc(c.name)} · Leader ${esc(c.leader)}</span>
+      <div class="${got ? 'bok' : 'dim'}">${got ? `✔ Earned${when(at[i]) ? ' on ' + when(at[i]) : ''}` : `Not yet — beat Leader ${esc(c.leader)} at the ${esc(c.name)} Mastery Hall (${esc(c.theme)})`}</div>
+      <ul>${gives(i).map((g) => `<li>${g}</li>`).join('')}</ul></div></div>`; }).join('');
+  const ms = Object.keys(miles).map(Number).sort((a, b) => a - b).map((n) => `<li class="${have >= n ? 'bok' : ''}">${have >= n ? '✔' : '🔒'} <b>${n} badges:</b> ${miles[n].join(' · ')}</li>`).join('');
+  const syn = s.flags.synbadge ? `<div class="bcase-row on"><span class="mini-badge big on" style="--c:#d8303a"><i>⚡</i></span><div class="bcase-info"><b>Syndicate Breaker Badge</b> <span class="dim">· special</span><div class="bok">✔ Earned${when(s.flags.synbadgeAt) ? ' on ' + when(s.flags.synbadgeAt) : ''}</div><ul><li>✦ A rare Prismatic Hakma for defeating Kingpin Vex</li></ul></div></div>`
+    : `<div class="bcase-row"><span class="mini-badge big" style="--c:#d8303a"><i>?</i></span><div class="bcase-info"><b>Special badge</b><div class="dim">Defeat the leader of the Static Syndicate at the top of their HQ tower.</div></div></div>`;
+  // what every field ability does and how to use it
+  const nth = (n) => ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'][n];
+  const HOW = {
+    cut: ['🌿', 'Cuts down thin saplings that block paths — for example the ones blocking some loop-trail shortcuts between towns.', 'Walk up to the sapling, face it and press <b>A</b>.', 'A small tree blocks a path you want to explore.'],
+    smash: ['🪨', 'Breaks cracked boulders that block roads, caves and loop trails.', 'Face the cracked boulder and press <b>A</b>.', 'A rock with cracks in it is in your way.'],
+    teleport: ['✨', 'Warps you instantly to any town, in-between area (like Mirror Lake or the Hedge Maze) or island you have already discovered. Works from anywhere — even inside buildings, towers and caves.', 'Open the <b>Menu</b> → <b>✨ Teleport</b> → pick a place.', 'You\'re lost deep in a cave or dungeon, or want to jump back to an area you found earlier.'],
+    fly: ['🕊', 'Flies you up to the <b>sky places</b> — Skyreach Peak, Cloud Isles and (with 7 badges) Stormcrest Aerie — which no road, boat or Teleport can reach. Rare and Epic Hakma, treasure, sky trainers and the Sky Guardian are up there. Use the glider at each landing to fly back down. You can also Soar to any city you\'ve visited from the Map.', 'Open the <b>Menu</b> → <b>🕊 Soar</b> → pick a sky place (or a city on the Map).', 'You want rarer Hakma, sky treasure, or a tough battle with the Sky Guardian.'],
+    swim: ['🌊', 'Your lead Hakma carries you across deep water, so you can reach islands, the Azure Sea and lake shortcuts.', 'Stand at the water\'s edge, face the water and press <b>A</b>. Walk onto land to get off.', 'Blue water blocks the way, or you see an island you can\'t reach.'],
+  };
+  const abil = Object.entries(FIELD_SKILLS).map(([k, v]) => { const h = HOW[k] || ['✦', v.desc, 'Face the obstacle and press A.', '']; const got = !!s.skills?.[k];
+    return `<div class="bcase-row ${got ? 'on' : ''}" data-nav tabindex="0"><span class="abil-ico">${h[0]}</span><div class="bcase-info"><b>${esc(v.name)}</b> <span class="dim">· from the ${nth(v.badge)} badge (${esc(w.cities[v.badge]?.badge || '')})</span>
+      <div class="${got ? 'bok' : 'dim'}">${got ? '✔ You can use this' : '🔒 Locked'}</div>
+      <ul><li><b>What it does:</b> ${h[1]}</li><li><b>How to use:</b> ${h[2]}</li>${h[3] ? `<li><b>Use it when:</b> ${h[3]}</li>` : ''}</ul></div></div>`; }).join('')
+    + `<div class="bcase-row ${s.flags.longboard ? 'on' : ''}" data-nav tabindex="0"><span class="abil-ico">🛹</span><div class="bcase-info"><b>Longboard</b> <span class="dim">· Skate Shop (¤2,500, free with 6 badges)</span><div class="${s.flags.longboard ? 'bok' : 'dim'}">${s.flags.longboard ? '✔ You own one' : '🔒 Not owned yet'}</div><ul><li><b>What it does:</b> Rides much faster than running on roads and in towns.</li><li><b>How to use:</b> <b>Menu</b> → <b>🛹 Longboard: ON/OFF</b>. It switches off by itself indoors and on water.</li></ul></div></div>`;
+  await ui.panel({ title: `🏅 Badge Case — ${have}/8`, wide: true, render: () => `<div class="badgerow" style="justify-content:center;margin-bottom:.6em">${w.cities.map((x, k) => `<span class="mini-badge ${s.badges[k] ? 'on' : ''}" style="--c:${TYPES[x.type].color}"></span>`).join('')}</div>
+    <div class="bcase-wrap"><div class="bcase">${rows}${syn}</div><h4 style="margin:.8em 0 .3em">Field abilities — what they do</h4><div class="bcase">${abil}</div><h4 style="margin:.8em 0 .3em">Badge milestones</h4><ul class="bmiles">${ms}</ul></div><div class="row"><button data-nav data-act="__close">Close</button></div>` });
+}
+
 export async function badgeCeremony(i) {
   const c = W().cities[i]; const col = TYPES[c.type].color;
   await ui.panel({ title: 'Badge earned!', cls: 'badgecer', render: () => `<div class="badgeshow"><div class="badge-ico" style="--c:${col}"><span>${TYPES[c.type].icon}</span></div><h3>${esc(c.badge)}</h3><p>${esc(c.theme)}</p><p class="dim">${S().badges.filter(Boolean).length}/8 badges</p><div class="badgerow">${W().cities.map((x, k) => `<span class="mini-badge ${S().badges[k] ? 'on' : ''}" style="--c:${TYPES[x.type].color}"></span>`).join('')}</div><button data-nav data-act="__close">Continue</button></div>` });

@@ -41,6 +41,7 @@ function interior(w, h, exitTo, ex, ey) {
 }
 const npc = (x, y, o) => ({ x, y, kind: 'npc', dir: 'down', ...o });
 export { grid, interior, npc, tipLines, building };
+import { skyMap } from './sky.js';
 
 // ---- per-save world seed: every new game gets a different region layout. 'legacy' keeps pre-seed saves identical.
 let SEED = '';
@@ -67,6 +68,7 @@ function build(W, id) {
   if ((mm = id.match(/^zone(\d)$/))) return zone(W, +mm[1]);
   if ((mm = id.match(/^link(\d)$/))) return link(W, +mm[1]);
   if (id === 'sea') return sea(W);
+  if ((mm = id.match(/^sky(\d)$/))) return skyMap(W, +mm[1]);
   if ((mm = id.match(/^lair(\d)$/))) return lair(W, +mm[1]);
   if ((mm = id.match(/^garden(\d)$/))) return garden(W, +mm[1]);
   if (id === 'sanctum') return lair(W, 4);

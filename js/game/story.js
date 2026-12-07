@@ -30,6 +30,11 @@ export function gymBlock(i) { // message when a scenario keeps the Hall shut, or
 }
 export async function cityArrive(i) {
   const s = S(); if (!worldSeed()) return; const a = archOf(W(), i);
+  const sc0 = scenOf(i);
+  if (sc0 && !s.flags['mob' + i] && (sc0.id === 'laststand' || sc0.id === 'lockdown')) {
+    const keys = (G.world?.objs || []).filter((o) => o.kind === 'trainer' && o.key && o.key.startsWith('mob' + i)).map((o) => o.key);
+    if (keys.length && keys.every((k) => s.trainers[k])) await resolve(i, ['The Syndicate members have cleared out!'], 'Hall Assistant');
+  }
   if (a && !s.flags['archgreet' + i]) { s.flags['archgreet' + i] = 1; ui.toast(`${a.label}: ${a.greet}`, 4200); }
   const sc = scenOf(i); if (sc && scenActive(s, i) && !s.flags['scenseen' + i]) { s.flags['scenseen' + i] = 1; await say([`⚠ ${sc.title}!`, sc.desc(cityName(i))], 'News Flash'); }
 }
@@ -55,7 +60,7 @@ export async function onTrainerBeaten(o, mate) {
   }
 }
 async function hqVictory(i) {
-  const s = S(); const w = W(); if (s.flags.synbadge) return; s.flags.synbadge = 1;
+  const s = S(); const w = W(); if (s.flags.synbadge) return; s.flags.synbadge = 1; s.flags.synbadgeAt = Date.now();
   await say(['Vex: …Fine. The Static Syndicate is through.', 'Vex: Take my partner. It never liked working for me anyway.'], 'Kingpin Vex');
   // a fierce, rare, shimmering final-form Hakma
   const finals = Object.values(w.species).filter((sp) => sp.stage === sp.stages - 1 && sp.stages > 1 && !['legendary', 'mythic'].includes(sp.rarity));
@@ -122,7 +127,7 @@ export const storyHandlers = {
   quest: questGiver,
   mallshop: mallShop,
   async stylist(o) { await say('Welcome to the Style Studio! Let\'s find your look.', o.name); await G.wardrobe?.(0); },
-  async deco(o) { if (o.scope) { await say(['You peer through the telescope… the whole region spreads out below.']); return G.menus.regionMap(); } if (o.text) await say(o.text); },
+  async deco(o) { if (o.glide) { const sp = G.events.teleportSpots(); const i = await ui.choose('Glide down to where?', sp.map((q) => ({ html: `${q.icon} ${esc(q.name)}` }))); if (i >= 0) { await G.events.teleport(sp[i].id, 'glide'); } return; } if (o.scope) { await say(['You peer through the telescope… the whole region spreads out below.']); return G.menus.regionMap(); } if (o.text) await say(o.text); },
   async kid(o) {
     const s = S(); if (s.flags['mob' + o.ci]) { await say('Thanks for saving me! I\'m going home now.', o.name); return; }
     const capt = G.world.objs.find((q) => q.key === `watch${o.ci}boss`); if (capt && !s.trainers[capt.key]) { await say(['Help! The captain won\'t let me go!'], o.name); return; }

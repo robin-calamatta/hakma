@@ -86,7 +86,21 @@ export class World {
     if (o.kind === 'elite' && S.flags['elite' + o.idx]) return false;
     if (o.kind === 'starter' && S.flags.starter) return false;
     if (o.kind === 'legend' && S.flags[o.key]) return false;
+    if (o.kind === 'trainer' && o.key && /^mob\d/.test(o.key) && S.flags['mob' + o.key[3]]) return false; // the gang left once the city was saved
     return true;
+  }
+  // move a person one tile out of the player's way (sideways first, then forward); never onto doors, water or other people
+  stepAside(o, p, d) {
+    const m = this.map; const side = d === 'up' || d === 'down' ? ['left', 'right'] : ['up', 'down'];
+    if (R() < 0.5) side.reverse();
+    for (const dir of [...side, d]) {
+      const nx = o.x + DX[dir][0], ny = o.y + DX[dir][1];
+      if (nx < 0 || ny < 0 || nx >= m.w || ny >= m.h || SOLID.has(m.get(nx, ny)) || m.get(nx, ny) === T.WATER) continue;
+      if (this.objAt(nx, ny) || this.lp.some((q) => q.x === nx && q.y === ny) || m.warps.some((w) => w.x === nx && w.y === ny)) continue;
+      o.dir = dir; o.fx = o.x; o.fy = o.y; o.x = nx; o.y = ny; o.mt = 0; o.moving = true; if (o.ox !== undefined) { o.ox = nx; o.oy = ny; }
+      return true;
+    }
+    return false;
   }
   objAt(x, y) { return this.objs.find((o) => this.visible(o) && o.x === x && o.y === y); }
   solid(x, y, self) {
@@ -132,8 +146,9 @@ export class World {
     if (this.hearts) { for (const h of this.hearts) { h.t -= dt; h.y += h.vy * dt; h.x += Math.sin(h.t * 6) * 0.3; } this.hearts = this.hearts.filter((h) => h.t > 0); if (!this.hearts.length) this.hearts = null; }
     // NPC wander
     for (const o of this.objs) {
-      if (!o.wander || !this.canControl()) continue;
+      if ((!o.wander && !o.moving) || !this.canControl()) continue;
       if (o.moving) { o.mt += dt / 0.3; const k = Math.min(1, o.mt); o.px = (o.fx + (o.x - o.fx) * k) * TS; o.py = (o.fy + (o.y - o.fy) * k) * TS; if (k >= 1) { o.moving = false; if (o.kind === 'trainer' && !G.busy) G.events.checkSight(this.lp); } continue; }
+      if (!o.wander) continue;
       o.wt -= dt; if (o.wt > 0) continue; o.wt = 1.5 + R() * 3;
       const d = R.pick(['up', 'down', 'left', 'right']); o.dir = d; const nx = o.x + DX[d][0], ny = o.y + DX[d][1];
       if (o.kind === 'trainer' && R() < 0.35) { o.dir = d; if (!G.busy) G.events.checkSight(this.lp); continue; }
@@ -157,6 +172,12 @@ export class World {
     }
     const warp = m.warps.find((w) => w.x === nx && w.y === ny);
     const swimOk = p.surf && m.get(nx, ny) === T.WATER && !this.objAt(nx, ny);
+    const blk = this.objAt(nx, ny);
+    if (blk && blk !== p && PEOPLE.has(blk.kind) && !blk.moving && !SOLID.has(m.get(nx, ny))) {
+      const beaten = blk.kind === 'trainer' && G.save.trainers[blk.key];
+      blk.push = (blk.push || 0) + 1;
+      if ((beaten || blk.push >= 3) && this.stepAside(blk, p, d)) { blk.push = 0; if (this.bumpT <= 0) { audio.sfx('blip'); this.bumpT = 0.3; } return; }
+    }
     if (this.solid(nx, ny) && !warp && !swimOk) { if (this.bumpT <= 0) { audio.sfx('bump'); this.bumpT = 0.3; } return; }
     // keep local co-op players on one screen
     if (this.lp.length > 1) {

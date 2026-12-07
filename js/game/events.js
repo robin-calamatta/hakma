@@ -1,4 +1,5 @@
 // Interaction scripts, quests and story flow.
+import { SKY_PLACES } from './sky.js';
 import { FIELD_SKILLS } from './state.js';
 import { T } from '../core/sprites.js';
 import { flyPoint, getMap, zoneInfo } from './maps.js';
@@ -78,7 +79,7 @@ export const events = {
     if (base !== G.lastObjective) { if (G.lastObjective !== undefined) ui.toast('★ ' + objective(), 3600); G.lastObjective = base; }
   },
   async wild(p) {
-    const m = G.world.map; const rt = m.era ? Math.min(9, Math.max(5, (+G.world.chapter() || 0) + 1)) : m.encounter || Math.min(9, (+G.world.chapter() || 0) + 1); const [lo, hi] = W().routeLevels(rt); const boost = m.secret ? 1 : 0; const li = W().pickWild(W().routeLines(rt), R, boost); const lvl = R.int(lo, hi) + (m.secret ? 2 : 0); const shiny = R() < (m.secret ? 1 / 60 : 1 / 160);
+    const m = G.world.map; const rt = m.era ? Math.min(9, Math.max(5, (+G.world.chapter() || 0) + 1)) : m.encounter || Math.min(9, (+G.world.chapter() || 0) + 1); const [lo, hi] = W().routeLevels(rt); const boost = m.rareBoost ?? (m.secret ? 1 : 0); const li = W().pickWild(W().routeLines(rt), R, boost); const lvl = R.int(lo, hi) + (m.secret ? 2 : 0); const shiny = R() < (m.secret ? 1 / 60 : 1 / 160);
     G.busy++; audio.sfx('encounter'); await sleep(350);
     const r = await runBattle({ kind: 'wild', enemies: [{ sp: W().speciesFor(li, lvl), lvl, era: m.era, shiny }], qci: G.world.chapter(), biome: m.biome, music: 'battle', seed: W().id + m.id, qfn: m.era ? eraQFn(m.era) : undefined });
     G.world.noEnc = 4; G.busy--;
@@ -118,14 +119,15 @@ export const events = {
     if (s.flags.lvisit_sea) out.push({ id: 'sea', name: 'Azure Sea — Turtle Isle', icon: '🌊' });
     return out;
   },
-  async teleport(id) {
+  async teleport(id, verb = 'Teleport') {
     let x, y; if (id.startsWith('zone')) { const zm = getMap(W(), id); x = 14; y = zm.h - 3; } else if (id === 'sea') { [x, y] = getMap(W(), 'sea').arrive || [8, 6]; } else [x, y] = flyPoint(W(), id);
     const p = S().players[0]; const m = p.party.find((q) => q.hp > 0) || p.party[0]; const nm = this.teleportSpots().find((q) => q.id === id)?.name || '';
-    await say(`${m ? monName(W(), m) : p.name} used *Teleport*! Warping to ${nm}…`);
+    await say(verb === 'glide' ? `You grab the glider and leap off the edge… gliding down to ${nm}!` : `${m ? monName(W(), m) : p.name} used *Teleport*! Warping to ${nm}…`);
     audio.sfx('evolve'); await G.world.warp(id, x, y, 'down');
   },
   async fly(mapId) {
-    const [x, y] = flyPoint(W(), mapId); const name = mapId === 'hometown' ? 'Origin Town' : W().cities[+mapId.slice(4)].name;
+    const sky = SKY_PLACES.find((q) => q.id === mapId);
+    const [x, y] = sky ? getMap(W(), mapId).arrive : flyPoint(W(), mapId); const name = sky ? sky.name : mapId === 'hometown' ? 'Origin Town' : W().cities[+mapId.slice(4)].name;
     const p = S().players[0]; const m = p.party.find((q) => q.hp > 0) || p.party[0];
     await say(`${m ? monName(W(), m) : p.name} used *Soar*! Flying to ${name}…`);
     audio.sfx('evolve'); await G.world.warp(mapId, x, y, 'down');
@@ -364,11 +366,11 @@ const handlers = {
     const team = w.leaderTeam(i).map((t) => rematch ? { ...t, lvl: t.lvl + 4 } : t);
     const r = await runBattle({ kind: 'leader', enemies: team, trainerTitle: title, trainerPal: personPalette(hash(G.world.map.id + o.i + o.name), { shirt: TYPES[c.type].color }), money: w.leaderLevel(i) * 60, qci: i, biome: G.world.map.biome, music: 'gym', seed: 'leader' + i, introMsg: `${title} wants to battle!` });
     if (r === 'win' && !rematch) {
-      s.badges[i] = true; audio.sfx('badge'); s.bag.shard = (s.bag.shard || 0) + 1;
+      s.badges[i] = true; s.badgeAt = { ...(s.badgeAt || {}), [i]: Date.now() }; audio.sfx('badge'); s.bag.shard = (s.bag.shard || 0) + 1;
       await say([`Incredible. You've mastered ${c.theme}.`, `Take the *${c.badge}* as proof!`], title);
       await menus.badgeCeremony(i);
       const sk = Object.entries(FIELD_SKILLS).find(([, v]) => v.badge === i);
-      if (sk) { s.skills[sk[0]] = true; audio.sfx('item'); await say([`Take this too: the *${sk[1].disc}*!`, `Your Hakma can now use *${sk[1].name}*. ${sk[1].desc}`, sk[0] === 'fly' ? 'Open the Region Map from your menu and choose a city to Soar there.' : 'Face the obstacle and press A to use it.'], title); }
+      if (sk) { s.skills[sk[0]] = true; audio.sfx('item'); await say([`Take this too: the *${sk[1].disc}*!`, `Your Hakma can now use *${sk[1].name}*. ${sk[1].desc}`, sk[0] === 'fly' ? 'Open your menu and choose 🕊 Soar to fly to the sky places — Skyreach Peak and the Cloud Isles — that nothing else can reach!' : 'Face the obstacle and press A to use it.'], title); }
       const tm = 'tm_' + c.type; if (ITEMS[tm]) { s.bag[tm] = (s.bag[tm] || 0) + 1; await say(`And a Technique Disc: *${ITEMS[tm].move}*! Teach it to a Hakma from your Bag — discs can be reused.`, title); }
       const key = c.terms.slice(0, 3).map((t) => `• ${t.term}`).join('\n');
       await say([`Before you go, the core ideas of ${c.theme}:\n${key}`, `I'm also giving you a rare *Insight Shard*. ${w.cities[i + 1] ? `Next up: ${w.cities[i + 1].name}, where you'll study ${w.cities[i + 1].theme}.` : 'Only the Mastery Summit remains!'}`], title);
