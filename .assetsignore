@@ -9,3 +9,4 @@ wrangler.toml
 *.zip
 package.json
 package-lock.json
+pages
